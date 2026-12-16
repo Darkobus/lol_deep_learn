@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE / local tooling
+.idea/
+.vscode/
+*.code-workspace
+.claude/settings.local.json
+
+# Datasets and recordings (only the dataset config is tracked)
+/lol/data/*
+!/lol/data/data.yaml
+/videos/
+
+# Training outputs and model weights
+/runs/
+*.pt
+
+# Debug output
+/src/debug_crops/
