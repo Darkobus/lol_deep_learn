@@ -1,6 +1,6 @@
-r"""Ekstrakcja klatek z nagrań mp4 (BEZ autolabel — żeby nie utrwalać biasu starego modelu).
+r"""Extract sampled frames from MP4 videos (without autolabeling to avoid stale model bias).
 
-Domyślnie skanuje videos/ w roocie projektu + I:\Outplayed\League of Legends.
+By default, scans videos/ in the project root and I:\Outplayed\League of Legends.
 """
 import argparse
 import logging
@@ -25,17 +25,17 @@ def extract_frames(sources: list[Path], output_dir: Path, frame_step: int = 30) 
     for source in sources:
         source = Path(source)
         if not source.exists():
-            logger.warning("Źródło nie istnieje, pomijam: %s", source)
+            logger.warning("Source does not exist; skipping: %s", source)
             continue
         video_files += list(source.rglob("*.mp4"))
-    logger.info("Znaleziono %d nagrań (frame_step=%d), output: %s",
+    logger.info("Found %d videos (frame_step=%d), output: %s",
                 len(video_files), frame_step, output_dir)
 
     total = 0
     for video_path in video_files:
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
-            logger.error("Nie udało się otworzyć: %s", video_path)
+            logger.error("Could not open: %s", video_path)
             continue
 
         frame_idx = 0
@@ -53,10 +53,10 @@ def extract_frames(sources: list[Path], output_dir: Path, frame_step: int = 30) 
             frame_idx += 1
 
         cap.release()
-        logger.info("%s: zapisano %d klatek", video_path.name, saved)
+        logger.info("%s: saved %d frames", video_path.name, saved)
         total += saved
 
-    logger.info("Gotowe. Łącznie %d klatek w %s", total, output_dir)
+    logger.info("Done. Saved %d frames total to %s", total, output_dir)
     return total
 
 
@@ -64,7 +64,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sources", type=Path, nargs="*", default=DEFAULT_SOURCES)
     p.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    p.add_argument("--step", type=int, default=30, help="Co którą klatkę zapisywać")
+    p.add_argument("--step", type=int, default=30, help="Save every Nth frame")
     args = p.parse_args()
     extract_frames(args.sources, args.output, frame_step=args.step)
 

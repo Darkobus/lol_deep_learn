@@ -18,10 +18,10 @@ def _find_in_zip(zf: zipfile.ZipFile, target: str):
 def _verify_classes(zf: zipfile.ZipFile) -> list[str]:
     names_path = _find_in_zip(zf, "obj.names")
     if names_path is None:
-        raise ValueError("Brak obj.names; oczekiwano eksportu CVAT YOLO 1.1")
+        raise ValueError("Missing obj.names; expected a CVAT YOLO 1.1 export")
     names = [line.strip() for line in zf.read(names_path).decode("utf-8").splitlines() if line.strip()]
     if names != EXPECTED_CVAT_CLASSES:
-        raise ValueError(f"Nieoczekiwane klasy/kolejność CVAT: {names}; wymagane: {EXPECTED_CVAT_CLASSES}")
+        raise ValueError(f"Unexpected CVAT classes or order: {names}; expected: {EXPECTED_CVAT_CLASSES}")
     return names
 
 
@@ -32,20 +32,20 @@ def _remap_label_text(text: str, dropped_counter: dict) -> str:
             continue
         parts = line.split()
         if len(parts) != 5:
-            raise ValueError(f"Wiersz {line_no}: oczekiwano 5 pól, otrzymano {len(parts)}")
+            raise ValueError(f"Line {line_no}: expected 5 fields, found {len(parts)}")
         try:
             cls_raw = float(parts[0])
             coords = [float(value) for value in parts[1:]]
         except ValueError:
-            raise ValueError(f"Wiersz {line_no}: niepoprawne wartości liczbowe") from None
+            raise ValueError(f"Line {line_no}: invalid numeric value") from None
         if not cls_raw.is_integer() or int(cls_raw) not in range(len(EXPECTED_CVAT_CLASSES)):
-            raise ValueError(f"Wiersz {line_no}: nieznana klasa {parts[0]}")
+            raise ValueError(f"Line {line_no}: unknown class ID {parts[0]}")
         if (any(not math.isfinite(value) or value < 0 or value > 1 for value in coords)
                 or coords[2] <= 0 or coords[3] <= 0):
-            raise ValueError(f"Wiersz {line_no}: bbox musi mieć współrzędne [0,1] i dodatni rozmiar")
+            raise ValueError(f"Line {line_no}: bounding box coordinates must be within [0, 1] and size must be positive")
         if (coords[0] - coords[2] / 2 < 0 or coords[0] + coords[2] / 2 > 1
                 or coords[1] - coords[3] / 2 < 0 or coords[1] + coords[3] / 2 > 1):
-            raise ValueError(f"Wiersz {line_no}: bbox wychodzi poza granice obrazu")
+            raise ValueError(f"Line {line_no}: bounding box extends beyond the image")
         cvat_cls = int(cls_raw)
         if cvat_cls not in CLASS_REMAP:
             dropped_counter[cvat_cls] = dropped_counter.get(cvat_cls, 0) + 1
@@ -56,7 +56,7 @@ def _remap_label_text(text: str, dropped_counter: dict) -> str:
 
 def import_export(zip_path: Path, dest_dir: Path, copy_images: bool = True) -> dict:
     if not zip_path.exists() or not zipfile.is_zipfile(zip_path):
-        raise ValueError(f"Nieprawidłowy plik ZIP: {zip_path}")
+        raise ValueError(f"Invalid ZIP file: {zip_path}")
     stats = {"labels_written": 0, "empty_labels_written": 0, "images_copied": 0,
              "skipped_existing_labels": 0, "skipped_existing_images": 0}
     dropped_classes = {}
@@ -101,9 +101,9 @@ def import_export(zip_path: Path, dest_dir: Path, copy_images: bool = True) -> d
                 shutil.copyfileobj(src, dst)
             stats["images_copied"] += 1
 
-    logger.info("Import zakończony: %s", stats)
+    logger.info("Import finished: %s", stats)
     if dropped_classes:
-        logger.info("Pominięte klasy spoza modelu: %s", dropped_classes)
+        logger.info("Classes excluded from the model were dropped: %s", dropped_classes)
     return stats
 
 
@@ -114,6 +114,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip_path", type=Path, help="ZIP eksportu CVAT YOLO 1.1")
     parser.add_argument("--dest", type=Path, default=project_root / "lol" / "data" / "data_practice")
-    parser.add_argument("--no-images", action="store_true", help="Obrazy zostały już wyodrębnione")
+    parser.add_argument("--no-images", action="store_true", help="Images have already been extracted")
     args = parser.parse_args()
     import_export(args.zip_path, args.dest, copy_images=not args.no_images)

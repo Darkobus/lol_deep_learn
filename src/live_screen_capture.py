@@ -1,4 +1,4 @@
-"""Live screen capture + YOLO inference w małym okienku w rogu ekranu."""
+"""Capture the primary screen and display YOLO inference in a small overlay window."""
 import argparse
 import logging
 from pathlib import Path
@@ -32,7 +32,7 @@ def corner_position(corner: str, screen_w: int, screen_h: int, win_w: int, win_h
 
 def run_capture(model_path: Path, confidence: float, corner: str,
                 win_w: int, win_h: int, imgsz: int, margin: int = 10) -> None:
-    logger.info("Ładuję model: %s", model_path)
+    logger.info("Loading model: %s", model_path)
     model = YOLO(str(model_path))
 
     with mss() as sct:
@@ -46,7 +46,7 @@ def run_capture(model_path: Path, confidence: float, corner: str,
         cv2.resizeWindow(WINDOW_NAME, win_w, win_h)
         x, y = corner_position(corner, screen_w, screen_h, win_w, win_h, margin)
         cv2.moveWindow(WINDOW_NAME, x, y)
-        logger.info("Okno %dx%d w '%s' @ (%d,%d). 'q' żeby wyjść.", win_w, win_h, corner, x, y)
+        logger.info("Window %dx%d at '%s' @ (%d,%d). Press 'q' to exit.", win_w, win_h, corner, x, y)
 
         frame_count = 0
         while True:
@@ -57,10 +57,10 @@ def run_capture(model_path: Path, confidence: float, corner: str,
             frame_count += 1
             if frame_count % LOG_EVERY_N_FRAMES == 0:
                 n = 0 if results[0].boxes is None else len(results[0].boxes)
-                logger.info("klatka %d, detekcji: %d", frame_count, n)
+                logger.info("Frame %d, detections: %d", frame_count, n)
 
             if cv2.waitKey(1) & 0xFF == ord("q"):
-                logger.info("Koniec. Łącznie klatek: %d", frame_count)
+                logger.info("Stopped. Total frames: %d", frame_count)
                 break
 
     cv2.destroyAllWindows()

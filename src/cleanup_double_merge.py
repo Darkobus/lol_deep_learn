@@ -1,15 +1,13 @@
-"""Cleanup po wielokrotnym uruchomieniu merge_practice_into_main().
+"""Clean up duplicate files created by running the merge command multiple times.
 
-Każde uruchomienie:
-1. Dodaje _p1 prefix do plików w data_practice (kumulatywnie -> _p1_p1, _p1_p1_p1)
-2. Kopiuje je do data/train + data/val przez splitfolders
+Each run:
+1. Adds an `_p1` prefix to files in data_practice (cumulative: `_p1_p1`, `_p1_p1_p1`).
+2. Copies them into data/train and data/val.
 
-Efekt: train/val mają potrójne duplikaty pod różnymi nazwami.
+This can create duplicate files in train/val under different names.
 
-Ten skrypt:
-- usuwa wszystkie pliki z prefiksem _p1 (jakąkolwiek liczbą) z data/train + data/val
-- renamuje pliki w data_practice usuwając cały łańcuch _p1 prefixów (frame_xxx zostaje frame_xxx)
-- po nim odpal jeszcze RAZ merge_practice_into_main() i będzie czysto
+This script removes files with any number of `_p1` prefixes from data/train and data/val,
+then strips those prefixes from data_practice. Run the merge command once afterward.
 """
 import logging
 import re
@@ -31,7 +29,7 @@ def cleanup_data_dir(data_dir: Path) -> int:
                 if f.is_file() and PREFIX_PATTERN.match(f.name):
                     f.unlink()
                     deleted += 1
-    logger.info("Usunięto %d plików z prefiksem _p1* z %s", deleted, data_dir)
+    logger.info("Removed %d files with the _p1* prefix from %s", deleted, data_dir)
     return deleted
 
 
@@ -49,11 +47,11 @@ def strip_prefix_in_practice(practice_dir: Path) -> int:
                 continue
             target = d / new_name
             if target.exists():
-                logger.warning("Cel istnieje, pomijam: %s -> %s", f.name, new_name)
+                logger.warning("Destination already exists; skipping: %s -> %s", f.name, new_name)
                 continue
             f.rename(target)
             renamed += 1
-    logger.info("Zrenameowano %d plików w %s (usunięto prefix _p1*)", renamed, practice_dir)
+    logger.info("Renamed %d files in %s (removed _p1* prefixes)", renamed, practice_dir)
     return renamed
 
 
@@ -64,7 +62,7 @@ def main():
 
     cleanup_data_dir(DATA)
     strip_prefix_in_practice(DATA_PRACTICE)
-    logger.info("Cleanup zakończony. Teraz odpal RAZ merge_practice_into_main() i będzie OK.")
+    logger.info("Cleanup complete. Run the merge command once to finish.")
 
 
 if __name__ == "__main__":

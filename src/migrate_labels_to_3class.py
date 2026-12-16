@@ -5,8 +5,8 @@ Mapowanie:
   stary 0 (minion)   -> nowy 0 (allied) lub 1 (enemy) na podstawie heurystyki HSV
   stary 1 (champion) -> nowy 2 (champion)
 
-Niebieskie HP bary / outline -> allied. Czerwone -> enemy.
-Backupy starych labelek lecą do `labels.backup_2class/` obok każdego splitu.
+Blue health bars and outlines indicate allied minions; red indicates enemy minions.
+Backups of the original labels are stored in `labels.backup_2class/` next to each split.
 """
 import logging
 import shutil
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def classify_minion_team(image_bgr, cx, cy, w, h) -> int:
-    """0 = allied (niebieski dominuje), 1 = enemy (czerwony dominuje)."""
+    """Return 0 for allied (blue dominates) or 1 for enemy (red dominates)."""
     ih, iw = image_bgr.shape[:2]
     x1 = max(0, int((cx - w / 2) * iw))
     y1 = max(0, int((cy - h / 2) * ih))
@@ -31,11 +31,11 @@ def classify_minion_team(image_bgr, cx, cy, w, h) -> int:
     crop = image_bgr[y1:y2, x1:x2]
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
 
-    # Bierzemy tylko nasycone, jasne pixele - HP bary i outline, nie tło/trawa
+    # Keep only saturated, bright pixels such as health bars and outlines, not terrain.
     mask = (hsv[..., 1] > 80) & (hsv[..., 2] > 60)
     hues = hsv[..., 0][mask]
     if hues.size == 0:
-        return 0  # fallback, brak kolorowych pikseli
+        return 0  # Fall back to allied when no colored pixels are available.
 
     blue_count = int(np.sum((hues >= 95) & (hues <= 135)))
     red_count = int(np.sum((hues <= 10) | (hues >= 165)))
@@ -47,7 +47,7 @@ def classify_minion_team(image_bgr, cx, cy, w, h) -> int:
 
 def migrate_split(images_dir: Path, labels_dir: Path, backup_dir: Path) -> dict:
     if backup_dir.exists():
-        raise SystemExit(f"Backup już istnieje: {backup_dir} — usuń go zanim wystartujesz ponownie.")
+        raise SystemExit(f"Backup already exists: {backup_dir}. Remove it before rerunning this migration.")
 
     shutil.copytree(labels_dir, backup_dir)
     logger.info("Backup: %s -> %s", labels_dir, backup_dir)
@@ -70,7 +70,7 @@ def migrate_split(images_dir: Path, labels_dir: Path, backup_dir: Path) -> dict:
         img = None
         if img_path is None:
             stats["missing_image"] += 1
-            logger.warning("Brak obrazu dla %s", lbl_path.name)
+            logger.warning("Image is missing for %s", lbl_path.name)
 
         new_lines = []
         for line in text.splitlines():
@@ -103,7 +103,7 @@ def migrate_split(images_dir: Path, labels_dir: Path, backup_dir: Path) -> dict:
 
         lbl_path.write_text("\n".join(new_lines))
 
-    logger.info("Migracja %s zakończona: %s", labels_dir.parent.name, stats)
+    logger.info("Migration completed for %s: %s", labels_dir.parent.name, stats)
     return stats
 
 
@@ -121,7 +121,7 @@ def main():
         for k, v in stats.items():
             totals[k] += v
 
-    logger.info("=== ŁĄCZNIE: %s ===", totals)
+    logger.info("=== TOTAL: %s ===", totals)
 
 
 if __name__ == "__main__":

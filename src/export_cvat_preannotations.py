@@ -20,7 +20,7 @@ def export_preannotations(images_dir: Path, labels_dir: Path, output_zip: Path) 
     images = sorted(p for p in images_dir.iterdir()
                     if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
     if not images:
-        raise ValueError(f"Brak obrazów w {images_dir}")
+        raise ValueError(f"No images found in {images_dir}")
     output_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("obj.names", "\n".join(CVAT_CLASS_NAMES) + "\n")
@@ -39,7 +39,7 @@ def export_preannotations(images_dir: Path, labels_dir: Path, output_zip: Path) 
                     parts = line.split()
                     cls = int(parts[0])
                     if cls not in MODEL_TO_CVAT:
-                        raise ValueError(f"Nieobsługiwana klasa modelu {cls} w {source_label}")
+                        raise ValueError(f"Unsupported model class ID {cls} in {source_label}")
                     lines.append(" ".join([str(MODEL_TO_CVAT[cls]), *parts[1:]]))
             archive.writestr(f"obj_train_data/{image.stem}.txt", "\n".join(lines))
         archive.writestr("train.txt", "\n".join(train_lines) + "\n")

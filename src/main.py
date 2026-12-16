@@ -1,10 +1,10 @@
-"""Główny entry point pipeline'u treningowego.
+"""Main entry point for the training pipeline.
 
-Użycie:
-    python src/main.py train                    # trening from-scratch (yolo11s.pt -> 100 epok)
+Usage:
+    python src/main.py train                    # Train from scratch (yolo11s.pt -> 100 epochs)
     python src/main.py train --epochs 50 --name v3
     python src/main.py train --weights runs/detect/TrainLoL/v2_3class-4/weights/best.pt --lr0 0.001
-    python src/main.py merge                    # merge data_practice -> data/train + val
+    python src/main.py merge                    # Merge data_practice -> data/train + val
 """
 import argparse
 import logging
@@ -34,7 +34,7 @@ def cmd_train(args):
             for error in validate_dataset(DATA_DIR / split / "images", DATA_DIR / split / "labels")
         )
     if validation_errors:
-        raise SystemExit("Dataset nie przeszedł walidacji:\n- " + "\n- ".join(validation_errors[:100]))
+        raise SystemExit("Dataset validation failed:\n- " + "\n- ".join(validation_errors[:100]))
     logger.info("=== train: weights=%s name=%s epochs=%d lr0=%s ===",
                 args.weights, args.name, args.epochs, args.lr0)
     basic_detection_train_lol_model(
@@ -52,30 +52,30 @@ def cmd_merge_practice(args):
     labels = DATA_PRACTICE_DIR / "labels"
     if not labels.exists() or not any(labels.iterdir()):
         raise SystemExit(
-            f"{labels} jest puste — najpierw `python src/import_cvat_export.py <zip> --no-images`"
+            f"{labels} is empty — first run `python src/import_cvat_export.py <zip> --no-images`"
         )
     splitting_annotated_data_in_folder_train_and_val(
         input_folder=str(DATA_PRACTICE_DIR),
         output_folder=str(DATA_DIR),
         current_prefix=args.prefix,
     )
-    logger.info("Merge OK. Następny krok: `python src/main.py train`")
+    logger.info("Merge complete. Next step: `python src/main.py train`")
 
 
 def build_parser():
     p = argparse.ArgumentParser(description="LoL detection pipeline")
     sub = p.add_subparsers(dest="command", required=True)
 
-    pt = sub.add_parser("train", help="Trening detektora YOLO")
+    pt = sub.add_parser("train", help="Train the YOLO detector")
     pt.add_argument("--name", default="v2_3class", help="Nazwa runa w runs/detect/TrainLoL/")
     pt.add_argument("--weights", default="yolo11s.pt",
-                    help="Wagi startowe (yolo11s.pt = from-scratch, ścieżka do best.pt = fine-tune)")
+                    help="Initial weights (yolo11s.pt = from scratch, path to best.pt = fine-tuning)")
     pt.add_argument("--epochs", type=int, default=100)
     pt.add_argument("--lr0", type=float, default=0.01)
     pt.set_defaults(func=cmd_train)
 
     pm = sub.add_parser("merge", help="Merge data_practice -> data/train + val")
-    pm.add_argument("--prefix", default="_p1", help="Prefiks dla nowych plików")
+    pm.add_argument("--prefix", default="_p1", help="Prefix for incoming files")
     pm.set_defaults(func=cmd_merge_practice)
 
     return p

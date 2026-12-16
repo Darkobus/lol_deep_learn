@@ -19,15 +19,15 @@ def basic_detection_train_lol_model(
     lr0=0.01,
 ):
     cuda_ok = torch.cuda.is_available()
-    logger.info("CUDA dostępne: %s", cuda_ok)
+    logger.info("CUDA available: %s", cuda_ok)
     if cuda_ok:
-        logger.info("Urządzenie: %s", torch.cuda.get_device_name(0))
+        logger.info("Device: %s", torch.cuda.get_device_name(0))
     else:
-        logger.warning("Brak CUDA — trening pójdzie na CPU (bardzo wolno).")
+        logger.warning("CUDA is unavailable; training will run on CPU and may be very slow.")
 
     logger.info("Wagi startowe: %s", weights)
     logger.info("Hiperparametry: epochs=%d imgsz=%d batch=%d lr0=%s", epochs, imgsz, batch, lr0)
-    logger.info("Wyjście: project=%s name=%s", project_name, model_name)
+    logger.info("Output: project=%s name=%s", project_name, model_name)
 
     model = YOLO(weights)
 
@@ -46,4 +46,4 @@ def basic_detection_train_lol_model(
         plots=plots
     )
 
-    logger.info("Trening zakończony.")
+    logger.info("Training complete.")

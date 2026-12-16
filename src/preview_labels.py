@@ -1,11 +1,11 @@
-"""Podgląd losowych obrazów z naniesionymi bboxami (sanity check labelek YOLO).
+"""Preview random images with bounding boxes as a YOLO label sanity check.
 
-Klasy 3-class:
-  0 = minion_allied  (niebieski)
-  1 = minion_enemy   (czerwony)
-  2 = champion       (żółty)
+Three-class taxonomy:
+  0 = minion_allied  (blue)
+  1 = minion_enemy   (red)
+  2 = champion       (yellow)
 
-Sterowanie w oknie: dowolny klawisz = następny obraz, q = wyjście.
+Window controls: any key = next image, q = exit.
 """
 import argparse
 import logging
@@ -15,9 +15,9 @@ from pathlib import Path
 import cv2
 
 COLORS = {
-    0: (255, 200, 0),    # minion_allied  -> niebieski (BGR)
-    1: (0, 0, 255),      # minion_enemy   -> czerwony
-    2: (0, 255, 255),    # champion       -> żółty
+    0: (255, 200, 0),    # minion_allied  -> blue (BGR)
+    1: (0, 0, 255),      # minion_enemy   -> red
+    2: (0, 255, 255),    # champion       -> yellow
 }
 NAMES = {0: "minion_allied", 1: "minion_enemy", 2: "champion"}
 
@@ -51,10 +51,10 @@ def draw_labels(image_path: Path, label_path: Path):
 def preview(images_dir: Path, labels_dir: Path, n: int = 20) -> None:
     image_files = list(images_dir.glob("*.jpg")) + list(images_dir.glob("*.png"))
     if not image_files:
-        logger.warning("Brak obrazów w %s", images_dir)
+        logger.warning("No images found in %s", images_dir)
         return
     sample = random.sample(image_files, min(n, len(image_files)))
-    logger.info("Pokazuję %d obrazów z %s", len(sample), images_dir)
+    logger.info("Displaying %d images from %s", len(sample), images_dir)
 
     for img_path in sample:
         label_path = labels_dir / (img_path.stem + ".txt")
@@ -76,7 +76,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--images", type=Path, default=default_images)
     p.add_argument("--labels", type=Path, default=default_labels)
-    p.add_argument("-n", type=int, default=20, help="Liczba próbek do pokazania")
+    p.add_argument("-n", type=int, default=20, help="Number of samples to display")
     args = p.parse_args()
 
     preview(args.images, args.labels, args.n)
