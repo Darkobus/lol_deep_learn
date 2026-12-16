@@ -3,5 +3,6 @@ train: train
 val: val
 
 names:
-  0: minion
-  1: champion
+  0: minion_allied
+  1: minion_enemy
+  2: champion
