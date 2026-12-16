@@ -1,77 +1,127 @@
-import os
+"""Utilities for preparing and safely merging paired YOLO images and labels."""
 import logging
-
-import cv2
-import splitfolders
+import os
+import random
+import shutil
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+
+
+def _paired_files(folder_path: Path) -> list[tuple[Path, Path]]:
+    images_dir = folder_path / "images"
+    labels_dir = folder_path / "labels"
+    if not images_dir.is_dir() or not labels_dir.is_dir():
+        raise ValueError(f"Oczekiwano katalogów images/ i labels/ w {folder_path}")
+
+    images = {p.stem: p for p in images_dir.iterdir()
+              if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS}
+    labels = {p.stem: p for p in labels_dir.glob("*.txt") if p.is_file()}
+    missing = sorted(images.keys() - labels.keys())
+    orphaned = sorted(labels.keys() - images.keys())
+    if missing or orphaned:
+        details = []
+        if missing:
+            details.append(f"brak etykiet dla {len(missing)} obrazów (np. {missing[:3]})")
+        if orphaned:
+            details.append(f"etykiety bez obrazów: {len(orphaned)} (np. {orphaned[:3]})")
+        raise ValueError(f"Nieprawidłowe pary w {folder_path}: " + "; ".join(details))
+    if not images:
+        raise ValueError(f"Brak obrazów w {images_dir}")
+    return [(images[stem], labels[stem]) for stem in sorted(images)]
 
 
 def rename_current_labels_and_images_with_prefix(folder_path, prefix="v2_"):
-    """Idempotent: pliki które już zaczynają się od prefixu są pomijane."""
-    img_path = os.path.join(folder_path, 'images')
-    lbl_path = os.path.join(folder_path, 'labels')
+    """Add prefix to each image and its matching label, after checking pairs/collisions."""
+    folder = Path(folder_path)
+    pairs = _paired_files(folder)
+    renamed_pairs = []
+    for image, label in pairs:
+        if image.name.startswith(prefix):
+            continue
+        new_image = image.with_name(prefix + image.name)
+        new_label = label.with_name(prefix + label.name)
+        if new_image.exists() or new_label.exists():
+            raise FileExistsError(f"Kolizja podczas dodawania prefiksu '{prefix}' dla {image.name}")
+        renamed_pairs.append((image, label, new_image, new_label))
 
-    files = [file for file in os.listdir(img_path) if file.endswith(('.jpg', '.png', '.jpeg'))]
-    to_rename = [f for f in files if not f.startswith(prefix)]
-    skipped = len(files) - len(to_rename)
-    if skipped:
-        logger.info("Skip rename: %d plików już ma prefix '%s'", skipped, prefix)
-
-    for filename in to_rename:
-        old_name_no_ext = os.path.splitext(filename)[0]
-
-        new_img_name = f"{prefix}{filename}"
-        new_lbl_name = f"{prefix}{old_name_no_ext}.txt"
-
-        os.rename(os.path.join(img_path, filename),
-                  os.path.join(img_path, new_img_name))
-
-        old_lbl_full = os.path.join(lbl_path, f"{old_name_no_ext}.txt")
-        if os.path.exists(old_lbl_full):
-            os.rename(old_lbl_full, os.path.join(lbl_path, new_lbl_name))
+    for image, label, new_image, new_label in renamed_pairs:
+        image.rename(new_image)
+        label.rename(new_label)
+    logger.info("Dodano prefiks '%s' do %d par", prefix, len(renamed_pairs))
 
 
 def _has_files_with_prefix(folder: str, prefix: str) -> bool:
     for split in ("train", "val"):
-        sub = os.path.join(folder, split, "images")
-        if not os.path.isdir(sub):
-            continue
-        if any(name.startswith(prefix) for name in os.listdir(sub)):
+        images_dir = Path(folder) / split / "images"
+        if images_dir.is_dir() and any(p.name.startswith(prefix) for p in images_dir.iterdir()):
             return True
     return False
 
 
-def splitting_annotated_data_in_folder_train_and_val(input_folder, output_folder, current_prefix):
-    """Prefiksuje pliki w input_folder i splituje 80/20 do output_folder/{train,val}.
-
-    Guard: jeśli output_folder już zawiera pliki z `current_prefix`, przerywa —
-    żeby nie zrobić podwójnego merge'a.
-    """
-    if _has_files_with_prefix(output_folder, current_prefix):
+def splitting_annotated_data_in_folder_train_and_val(input_folder, output_folder, current_prefix,
+                                                      seed=123, train_ratio=0.8):
+    """Merge paired data into train/val with one deterministic split per image-label pair."""
+    source = Path(input_folder)
+    output = Path(output_folder)
+    if not 0 < train_ratio < 1:
+        raise ValueError("train_ratio musi być między 0 i 1")
+    if _has_files_with_prefix(str(output), current_prefix):
         raise SystemExit(
-            f"W {output_folder} są już pliki z prefiksem '{current_prefix}'. "
-            "Merge już został wykonany. Jeśli chcesz powtórzyć — najpierw usuń te pliki "
-            "(np. przez cleanup_double_merge.py) lub użyj innego prefiksu."
+            f"W {output} są już pliki z prefiksem '{current_prefix}'. "
+            "Merge już wykonano; użyj nowego prefiksu albo usuń poprzedni merge."
         )
 
-    rename_current_labels_and_images_with_prefix(input_folder, prefix=current_prefix)
-    splitfolders.ratio(input_folder, output=output_folder, seed=123, ratio=(.8, .2))
+    original_pairs = _paired_files(source)  # fail before renaming or writing anything
+    if len(original_pairs) < 2:
+        raise ValueError("Do podziału na train/val potrzebne są co najmniej dwa obrazy")
+    renamed_names = []
+    for image, label in original_pairs:
+        renamed_image = image if image.name.startswith(current_prefix) else image.with_name(current_prefix + image.name)
+        renamed_label = label if label.name.startswith(current_prefix) else label.with_name(current_prefix + label.name)
+        if renamed_image != image and renamed_image.exists():
+            raise FileExistsError(f"Kolizja podczas dodawania prefiksu '{current_prefix}': {renamed_image}")
+        if renamed_label != label and renamed_label.exists():
+            raise FileExistsError(f"Kolizja podczas dodawania prefiksu '{current_prefix}': {renamed_label}")
+        renamed_names.append((image, label, renamed_image, renamed_label))
+
+    # Ensure no destination would collide before changing names in the source folder.
+    prospective = [(new_image, new_label) for _, _, new_image, new_label in renamed_names]
+    shuffled_indices = list(range(len(prospective)))
+    random.Random(seed).shuffle(shuffled_indices)
+    split_at = max(1, min(len(prospective) - 1, round(len(prospective) * train_ratio))) if len(prospective) > 1 else 1
+    destinations = []
+    for idx, pair_idx in enumerate(shuffled_indices):
+        split = "train" if idx < split_at else "val"
+        image, label = prospective[pair_idx]
+        for source_file, subdir in ((image, "images"), (label, "labels")):
+            target = output / split / subdir / source_file.name
+            if target.exists():
+                raise FileExistsError(f"Plik docelowy już istnieje: {target}")
+            destinations.append((source_file, target))
+
+    for old_image, old_label, new_image, new_label in renamed_names:
+        if old_image != new_image:
+            old_image.rename(new_image)
+            old_label.rename(new_label)
+    for source_file, target in destinations:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_file, target)
+    logger.info("Dodano %d par: train=%d, val=%d", len(prospective), split_at, len(prospective) - split_at)
 
 
 def splitting_video_into_frames(video_path, output_dir):
-    os.makedirs(output_dir, exist_ok=True)
+    import cv2
 
+    os.makedirs(output_dir, exist_ok=True)
     cap = cv2.VideoCapture(video_path)
     frame_count = 0
-
     while cap.isOpened():
         ret, frame = cap.read()
         if not ret:
             break
-
         frame_name = f"frame_{frame_count:06d}.jpg"
         cv2.imwrite(os.path.join(output_dir, frame_name), frame)
         frame_count += 1
-
     cap.release()

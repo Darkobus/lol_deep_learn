@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 
 
 def autolabel(images_dir: Path, output_labels_dir: Path, conf: float = 0.4,
-              model_path: Path = DEFAULT_MODEL_PATH, device: int | str = 0) -> None:
+              model_path: Path = DEFAULT_MODEL_PATH, device: int | str = 0,
+              overwrite: bool = False) -> None:
     images_dir = Path(images_dir)
     output_labels_dir = Path(output_labels_dir)
     output_labels_dir.mkdir(parents=True, exist_ok=True)
@@ -20,7 +21,15 @@ def autolabel(images_dir: Path, output_labels_dir: Path, conf: float = 0.4,
     logger.info("Ładuję model: %s", model_path)
     model = YOLO(str(model_path))
 
-    image_files = sorted(list(images_dir.glob("*.jpg")) + list(images_dir.glob("*.png")))
+    image_files = sorted(path for path in images_dir.iterdir()
+                         if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"})
+    conflicts = [image.stem for image in image_files
+                 if (output_labels_dir / f"{image.stem}.txt").exists()]
+    if conflicts and not overwrite:
+        raise FileExistsError(
+            f"{len(conflicts)} etykiet istnieje już w {output_labels_dir} (np. {conflicts[:3]}). "
+            "Użyj pustego katalogu albo --overwrite."
+        )
     logger.info("Znaleziono %d obrazów w %s (conf=%.2f)", len(image_files), images_dir, conf)
 
     total_detections = 0
@@ -53,9 +62,11 @@ def main():
     p.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH, help="Ścieżka do .pt")
     p.add_argument("--conf", type=float, default=0.4)
     p.add_argument("--device", default="0")
+    p.add_argument("--overwrite", action="store_true", help="Zastąp etykiety w katalogu wyjściowym")
     args = p.parse_args()
 
-    autolabel(args.images, args.labels, conf=args.conf, model_path=args.model, device=args.device)
+    autolabel(args.images, args.labels, conf=args.conf, model_path=args.model, device=args.device,
+              overwrite=args.overwrite)
 
 
 if __name__ == "__main__":

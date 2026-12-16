@@ -13,6 +13,7 @@ from pathlib import Path
 from data_split import splitting_annotated_data_in_folder_train_and_val
 from detection.detect_yolo import basic_detection_train_lol_model
 from log_setup import setup_logging
+from validate_dataset import validate_dataset
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOL_DATA_DIR = PROJECT_ROOT / "lol" / "data"
@@ -26,6 +27,14 @@ logger = logging.getLogger(__name__)
 
 
 def cmd_train(args):
+    validation_errors = []
+    for split in ("train", "val"):
+        validation_errors.extend(
+            f"{split}: {error}"
+            for error in validate_dataset(DATA_DIR / split / "images", DATA_DIR / split / "labels")
+        )
+    if validation_errors:
+        raise SystemExit("Dataset nie przeszedł walidacji:\n- " + "\n- ".join(validation_errors[:100]))
     logger.info("=== train: weights=%s name=%s epochs=%d lr0=%s ===",
                 args.weights, args.name, args.epochs, args.lr0)
     basic_detection_train_lol_model(
